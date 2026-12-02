@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f17">
+<title>CS2 AR — Найди команду</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b0f17;color:#fff;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:none}
+#bg{position:fixed;inset:0;z-index:0;
+  background:
+   linear-gradient(rgba(255,255,255,.04) 1px,transparent 1px) 0 0/48px 48px,
+   linear-gradient(90deg,rgba(255,255,255,.04) 1px,transparent 1px) 0 0/48px 48px,
+   radial-gradient(circle at 50% 30%,#1b2a44,#0b0f17 70%)}
+#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
+#world{position:fixed;inset:0;z-index:1;overflow:hidden;pointer-events:none}
+
+.card{position:absolute;left:0;top:0;width:160px;height:220px;margin:-110px 0 0 -80px;
+  border-radius:16px;overflow:hidden;display:flex;flex-direction:column;
+  background:#10151f;border:2px solid rgba(255,255,255,.35);
+  box-shadow:0 10px 30px rgba(0,0,0,.55);pointer-events:auto;will-change:transform;
+  transition:box-shadow .15s,border-color .15s,filter .2s,opacity .2s}
+.card .top{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.card .ico{font-size:46px;line-height:1;filter:drop-shadow(0 2px 4px rgba(0,0,0,.35))}
+.card .tag{font-size:26px;font-weight:900;letter-spacing:.5px}
+.card .bot{padding:8px 8px 10px;background:rgba(8,10,16,.92);text-align:center}
+.card .nm{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .ct{font-size:12px;opacity:.75;margin-top:2px}
+.card.aimed{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.7),0 0 36px rgba(255,255,255,.55)}
+.card.ok{border-color:#22c55e;box-shadow:0 0 0 4px #22c55e,0 0 40px #22c55e}
+.card.bad{border-color:#ef4444;box-shadow:0 0 0 4px #ef4444,0 0 40px #ef4444;filter:grayscale(.6)}
+.card.dim{opacity:.45}
+
+#cross{position:fixed;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;z-index:2;
+  border:2px solid rgba(255,255,255,.8);border-radius:50%;pointer-events:none;
+  box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+#cross::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;
+  background:#fff;border-radius:50%}
+
+#hud{position:fixed;left:0;right:0;top:0;z-index:3;padding:calc(env(safe-area-inset-top) + 10px) 12px 0;pointer-events:none}
+#hud .row{display:flex;justify-content:space-between;font-weight:800;font-size:15px;
+  text-shadow:0 1px 4px rgba(0,0,0,.9)}
+#prompt{margin:8px auto 0;max-width:460px;padding:10px 14px;border-radius:14px;text-align:center;
+  background:rgba(8,10,16,.78);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.15)}
+#prompt small{display:block;opacity:.7;font-size:12px;margin-bottom:2px}
+#prompt b{font-size:18px;line-height:1.25}
+#timer{max-width:460px;margin:8px auto 0;height:6px;border-radius:3px;background:rgba(255,255,255,.2);overflow:hidden}
+#timer i{display:block;height:100%;width:100%;background:#22c55e;transform-origin:left}
+
+#radar{position:fixed;left:12px;bottom:calc(env(safe-area-inset-bottom) + 14px);width:84px;height:84px;z-index:3;
+  border-radius:50%;background:rgba(8,10,16,.6);pointer-events:none}
+#helpbar{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 14px);z-index:3;
+  text-align:center;font-size:13px;opacity:.85;text-shadow:0 1px 4px #000;pointer-events:none;padding:0 110px}
+#flash{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .25s}
+#toast{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6;max-width:80%;
+  padding:12px 16px;border-radius:12px;background:rgba(0,0,0,.85);font-size:14px;text-align:center;
+  opacity:0;pointer-events:none;transition:opacity .25s}
+#toast.on{opacity:1}
+
+.screen{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:14px;padding:24px;text-align:center;background:rgba(7,10,16,.88);backdrop-filter:blur(8px);touch-action:auto}
+.screen h1{margin:0;font-size:30px;line-height:1.1}
+.screen h1 span{color:#ffb703}
+.screen p{margin:0;max-width:420px;opacity:.8;font-size:15px;line-height:1.45}
+.btn{appearance:none;border:0;border-radius:14px;padding:15px 26px;font-size:17px;font-weight:800;
+  color:#111;background:#ffb703;min-width:240px;cursor:pointer}
+.btn.sec{background:rgba(255,255,255,.12);color:#fff;font-weight:600}
+.btn:active{transform:scale(.97)}
+.fine{font-size:12px!important;opacity:.5!important}
+.big{font-size:56px;font-weight:900;color:#ffb703}
+</style>
+</head>
+<body>
+
+<video id="cam" playsinline muted autoplay></video>
+<div id="bg"></div>
+<div id="world"></div>
+<div id="flash"></div>
+<div id="cross" hidden></div>
+
+<div id="hud" hidden>
+  <div class="row"><div id="round">1/10</div><div id="score">0 очков</div></div>
+  <div id="prompt"></div>
+  <div id="timer"><i></i></div>
+</div>
+<canvas id="radar" width="168" height="168" hidden></canvas>
+<div id="helpbar" hidden>Поворачивайся и тапни по карточке</div>
+<div id="toast"></div>
+
+<section id="menu" class="screen">
+  <h1>CS2 <span>AR</span><br>Найди команду</h1>
+  <p>Карточки команд зависли в воздухе вокруг тебя. Читай подсказку сверху, поворачивайся с телефоном и тапай по нужной карточке. 10 раундов, 15 секунд на каждый.</p>
+  <button class="btn" id="startAR">📷 Запустить AR</button>
+  <button class="btn sec" id="startNoCam">Играть без камеры</button>
+  <p class="fine">Разреши доступ к камере и датчикам движения. Телефон держи вертикально.<br>Неофициальный фан-проект, не связан с Valve.</p>
+</section>
+
+<section id="end" class="screen" hidden>
+  <div id="endTitle" style="font-size:20px;font-weight:700">Игра окончена</div>
+  <div class="big" id="endScore">0</div>
+  <p id="endInfo"></p>
+  <button class="btn" id="again">Играть ещё</button>
+</section>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const DEG = Math.PI / 180;
+const ROUNDS = 10, ROUND_TIME = 15, CARD_W = 160;
+const USE_LOGOS = false; // true -> положи PNG в logos/<id>.png (см. README)
+
+// c1/c2 — цвета карточки, ink — цвет текста. Подсказки — только безопасные факты (страна, символ, цвет).
+const TEAMS = [
+ {id:'navi',tag:'NAVI',name:'Natus Vincere',country:'Украина',flag:'🇺🇦',c1:'#ffd21f',c2:'#e0a800',ink:'#111',icon:'✌️',hint:'Чёрно-жёлтая команда, название с латыни переводится как «рождённые побеждать»'},
+ {id:'faze',tag:'FaZe',name:'FaZe Clan',country:'США',flag:'🇺🇸',c1:'#e11d2e',c2:'#7a0010',ink:'#fff',icon:'💥',hint:'Красно-чёрный клан родом из мира контент-мейкеров'},
+ {id:'vitality',tag:'VIT',name:'Team Vitality',country:'Франция',flag:'🇫🇷',c1:'#ffe600',c2:'#f5b700',ink:'#111',icon:'🐝',hint:'Жёлто-чёрная команда, на логотипе — пчела'},
+ {id:'g2',tag:'G2',name:'G2 Esports',country:'Германия',flag:'🇩🇪',c1:'#ff3b3b',c2:'#2a0a0a',ink:'#fff',icon:'⚔️',hint:'На логотипе самурай, штаб-квартира в Берлине'},
+ {id:'mouz',tag:'MOUZ',name:'MOUZ',country:'Германия',flag:'🇩🇪',c1:'#e3262e',c2:'#8f1018',ink:'#fff',icon:'🐭',hint:'На логотипе красная мышь'},
+ {id:'furia',tag:'FURIA',name:'FURIA',country:'Бразилия',flag:'🇧🇷',c1:'#2b2b2b',c2:'#050505',ink:'#fff',icon:'🐆',hint:'Чёрная пантера на логотипе'},
+ {id:'falcons',tag:'FLCN',name:'Team Falcons',country:'Саудовская Аравия',flag:'🇸🇦',c1:'#00a859',c2:'#035a34',ink:'#fff',icon:'🦅',hint:'Зелёный сокол на логотипе'},
+ {id:'mongolz',tag:'MGLZ',name:'The MongolZ',country:'Монголия',flag:'🇲🇳',c1:'#c1121f',c2:'#ffb703',ink:'#fff',icon:'🐎',hint:'Представляет страну между Россией и Китаем'},
+ {id:'astralis',tag:'AST',name:'Astralis',country:'Дания',flag:'🇩🇰',c1:'#e4002b',c2:'#6b0014',ink:'#fff',icon:'⭐',hint:'На логотипе звезда, фирменный цвет красный'},
+ {id:'cloud9',tag:'C9',name:'Cloud9',country:'США',flag:'🇺🇸',c1:'#1ea7ff',c2:'#0b4f8a',ink:'#fff',icon:'☁️',hint:'В названии облако, цвет — небесно-голубой'},
+ {id:'liquid',tag:'TL',name:'Team Liquid',country:'США',flag:'🇺🇸',c1:'#2a6ee0',c2:'#14305f',ink:'#fff',icon:'🐴',hint:'Голубая лошадь на логотипе'},
+ {id:'vp',tag:'VP',name:'Virtus.pro',country:'Россия',flag:'🇷🇺',c1:'#ff7a00',c2:'#a34400',ink:'#fff',icon:'🐻',hint:'Оранжевый медведь на логотипе'},
+ {id:'nip',tag:'NIP',name:'Ninjas in Pyjamas',country:'Швеция',flag:'🇸🇪',c1:'#ffa000',c2:'#2b2b2b',ink:'#fff',icon:'🥷',hint:'В названии — «ниндзя в пижамах»'},
+ {id:'fnatic',tag:'FNC',name:'Fnatic',country:'Великобритания',flag:'🇬🇧',c1:'#ff5900',c2:'#2a1000',ink:'#fff',icon:'🔥',hint:'Оранжево-чёрная британская организация'},
+ {id:'eternalfire',tag:'EF',name:'Eternal Fire',country:'Турция',flag:'🇹🇷',c1:'#ff5a1f',c2:'#8a1c00',ink:'#fff',icon:'🌋',hint:'Огненный стиль, команда из Турции'}
+];
+
+// ---------- состояние ----------
+const els = {cam:$('#cam'),world:$('#world'),radar:$('#radar'),flash:$('#flash')};
+const rctx = els.radar.getContext('2d');
+let W = innerWidth, H = innerHeight;
+addEventListener('resize', () => { W = innerWidth; H = innerHeight; });
+
+const sensor = {ok:false,a:0,b:90,g:0};
+const man = {yaw:0,pitch:0};
+let basis = {r:[1,0,0],u:[0,0,1],f:[0,1,0]};
+let state = 'menu', cards = [], target = null, deck = [], roundNo = 0, score = 0, streak = 0, correctCount = 0;
+let roundStart = 0, aimed = -1, raf = 0;
+
+// ---------- математика ----------
+const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const norm = v => { const l = Math.hypot(v[0],v[1],v[2]) || 1; return [v[0]/l,v[1]/l,v[2]/l]; };
+const lerpV = (a,b,t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t];
+const mul = (A,B) => A.map((_,i) => [0,1,2].map(j => A[i][0]*B[0][j]+A[i][1]*B[1][j]+A[i][2]*B[2][j]));
+const shuffle = a => { a = a.slice(); for (let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+const screenAngle = () => ((screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation||0)) * DEG;
+
+// Оси экрана телефона в мировых координатах (x — восток, y — север, z — вверх)
+function targetBasis() {
+  if (sensor.ok) {
+    const a=sensor.a*DEG, b=sensor.b*DEG, g=sensor.g*DEG;
+    const Rz=[[Math.cos(a),-Math.sin(a),0],[Math.sin(a),Math.cos(a),0],[0,0,1]];
+    const Rx=[[1,0,0],[0,Math.cos(b),-Math.sin(b)],[0,Math.sin(b),Math.cos(b)]];
+    const Ry=[[Math.cos(g),0,Math.sin(g)],[0,1,0],[-Math.sin(g),0,Math.cos(g)]];
+    const R = mul(mul(Rz,Rx),Ry);
+    return {r:[R[0][0],R[1][0],R[2][0]], u:[R[0][1],R[1][1],R[2][1]], f:[-R[0][2],-R[1][2],-R[2][2]]};
+  }
+  const y=man.yaw, p=man.pitch;
+  return {
+    f:[Math.sin(y)*Math.cos(p), Math.cos(y)*Math.cos(p), Math.sin(p)],
+    r:[Math.cos(y), -Math.sin(y), 0],
+    u:[-Math.sin(y)*Math.sin(p), -Math.cos(y)*Math.sin(p), Math.cos(p)]
+  };
+}
+const camYaw = () => Math.atan2(basis.f[0], basis.f[1]);
+
+// ---------- датчики и камера ----------
+addEventListener('deviceorientation', e => {
+  if (e.beta == null || e.gamma == null) return;
+  sensor.ok = true; sensor.a = e.alpha || 0; sensor.b = e.beta; sensor.g = e.gamma;
+});
+
+async function requestSensors() {
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    try { return (await DeviceOrientationEvent.requestPermission()) === 'granted'; } catch (e) { return false; }
+  }
+  return true;
+}
+async function startCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Камера недоступна в этом браузере — играем без неё'); return false; }
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
+    els.cam.srcObject = s;
+    await els.cam.play().catch(()=>{});
+    return true;
+  } catch (e) { toast('Нет доступа к камере — играем на тёмном фоне'); return false; }
+}
+
+// ---------- мелочи ----------
+let toastT;
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('on'),2600); }
+let ac;
+function beep(freq,dur=.12,type='sine'){ try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+  const o=ac.createOscillator(),g=ac.createGain(); o.type=type;o.frequency.value=freq;g.gain.value=.08;
+  o.connect(g);g.connect(ac.destination);o.start();g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+dur);o.stop(ac.currentTime+dur);}catch(e){} }
+const vib = p => { try{ navigator.vibrate && navigator.vibrate(p); }catch(e){} };
+function flash(color){ els.flash.style.background=color; els.flash.style.opacity=.35; setTimeout(()=>els.flash.style.opacity=0,180); }
+const getBest = () => { try{ return +localStorage.getItem('cs2ar_best')||0; }catch(e){ return 0; } };
+const setBest = v => { try{ localStorage.setItem('cs2ar_best',v); }catch(e){} };
+
+// ---------- игра ----------
+function startGame() {
+  $('#menu').hidden = true; $('#end').hidden = true;
+  $('#hud').hidden = false; $('#radar').hidden = false; $('#helpbar').hidden = false; $('#cross').hidden = false;
+  score = 0; streak = 0; correctCount = 0; roundNo = 0;
+  deck = shuffle(TEAMS);
+  if (!sensor.ok) $('#helpbar').textContent = 'Тяни пальцем, чтобы осмотреться, и тапни по карточке';
+  setTimeout(nextRound, 350);
+  cancelAnimationFrame(raf); frame();
+}
+
+function nextRound() {
+  if (roundNo >= ROUNDS) return endGame();
+  roundNo++;
+  target = deck[roundNo-1];
+  const type = ['name','hint','country'][Math.floor(Math.random()*3)];
+  const others = shuffle(TEAMS.filter(t => t.id!==target.id && (type!=='country' || t.country!==target.country))).slice(0,5);
+  const picked = shuffle([target,...others]);
+
+  els.world.innerHTML = '';
+  const base = camYaw() - 25*DEG + Math.random()*20*DEG;
+  const elev = shuffle([0,10,-6,12,-4,8]);
+  cards = picked.map((team,i) => {
+    const el = document.createElement('div');
+    el.className = 'card';
+    const logo = USE_LOGOS ? `<img src="logos/${team.id}.png" alt="" style="width:64px;height:64px;object-fit:contain" onerror="this.replaceWith(document.createTextNode('${team.icon}'))">` : team.icon;
+    el.innerHTML = `<div class="top" style="background:linear-gradient(160deg,${team.c1},${team.c2});color:${team.ink}">
+        <div class="ico">${logo}</div><div class="tag">${team.tag}</div></div>
+      <div class="bot"><div class="nm">${team.name}</div><div class="ct">${team.flag} ${team.country}</div></div>`;
+    els.world.appendChild(el);
+    return {team, el, yaw: base + i*60*DEG + (Math.random()-.5)*10*DEG, el_: elev[i]*DEG, sx:1e9, sy:1e9};
+  });
+
+  const p = $('#prompt');
+  if (type==='name') p.innerHTML = `<small>Найди карточку</small><b>${target.name}</b>`;
+  else if (type==='hint') p.innerHTML = `<small>Угадай команду и найди её</small><b>«${target.hint}»</b>`;
+  else p.innerHTML = `<small>Найди организацию из страны</small><b>${target.flag} ${target.country}</b>`;
+
+  $('#round').textContent = `Раунд ${roundNo}/${ROUNDS}`;
+  $('#score').textContent = `${score} очков`;
+  roundStart = performance.now();
+  state = 'playing';
+}
+
+function pick(i) {
+  if (state !== 'playing') return;
+  state = 'locked';
+  const remaining = Math.max(0, ROUND_TIME - (performance.now()-roundStart)/1000);
+  const c = cards[i], right = c.team.id === target.id;
+  if (right) {
+    streak++; correctCount++;
+    const gain = Math.round((100 + remaining*8) * (1 + 0.1*Math.min(streak,5)));
+    score += gain;
+    c.el.classList.add('ok'); flash('#22c55e'); beep(660,.1); setTimeout(()=>beep(880,.14),100); vib(40);
+    $('#score').textContent = `${score} очков  +${gain}`;
+  } else {
+    streak = 0;
+    c.el.classList.add('bad'); flash('#ef4444'); beep(160,.25,'square'); vib([60,40,60]);
+    revealTarget();
+  }
+  setTimeout(nextRound, right ? 900 : 1500);
+}
+function revealTarget() {
+  cards.forEach(c => { if (c.team.id===target.id) c.el.classList.add('ok'); else if (!c.el.classList.contains('bad')) c.el.classList.add('dim'); });
+}
+function timeout() {
+  if (state !== 'playing') return;
+  state = 'locked'; streak = 0; flash('#ef4444'); beep(160,.25,'square'); vib(120);
+  toast('Время вышло!'); revealTarget(); setTimeout(nextRound, 1500);
+}
+
+function endGame() {
+  state = 'over';
+  cancelAnimationFrame(raf);
+  els.world.innerHTML = '';
+  ['#hud','#radar','#helpbar','#cross'].forEach(s => $(s).hidden = true);
+  const best = getBest(), isBest = score > best;
+  if (isBest) setBest(score);
+  $('#endScore').textContent = score;
+  $('#endTitle').textContent = isBest ? '🏆 Новый рекорд!' : 'Игра окончена';
+  $('#endInfo').textContent = `Угадано: ${correctCount} из ${ROUNDS}. Рекорд: ${Math.max(best,score)}.`;
+  $('#end').hidden = false;
+}
+
+// ---------- рендер ----------
+function frame() {
+  raf = requestAnimationFrame(frame);
+  const t = targetBasis();
+  basis = {r:norm(lerpV(basis.r,t.r,.35)), u:norm(lerpV(basis.u,t.u,.35)), f:norm(lerpV(basis.f,t.f,.35))};
+  render(); drawRadar();
+  if (state === 'playing') {
+    const left = ROUND_TIME - (performance.now()-roundStart)/1000;
+    const bar = $('#timer i');
+    bar.style.transform = `scaleX(${Math.max(0,left/ROUND_TIME)})`;
+    bar.style.background = left < 5 ? '#ef4444' : left < 9 ? '#f59e0b' : '#22c55e';
+    if (left <= 0) timeout();
+  }
+}
+
+function render() {
+  const {r,u,f} = basis;
+  const F = Math.min(W,H)*0.95, cx = W/2, cy = H/2;
+  const ang = screenAngle(), ca = Math.cos(ang), sa = Math.sin(ang);
+  // наклон телефона: куда на экране смотрит мировая «вверх»
+  const wx = r[2], wy = u[2];
+  const roll = Math.atan2(wx*ca - wy*sa, wx*sa + wy*ca);
+  let best = -1, bd = 1e9;
+  cards.forEach((c,i) => {
+    const d = [Math.sin(c.yaw)*Math.cos(c.el_), Math.cos(c.yaw)*Math.cos(c.el_), Math.sin(c.el_)];
+    const depth = dot(d,f);
+    if (depth < 0.3) { c.el.style.display='none'; c.sx = 1e9; return; }
+    const x = dot(d,r), y = dot(d,u);
+    const x2 = x*ca - y*sa, y2 = x*sa + y*ca;
+    const sx = cx + F*x2/depth, sy = cy - F*y2/depth;
+    const s = Math.min(2.2, 0.40*Math.min(W,H)/CARD_W/depth);
+    c.sx = sx; c.sy = sy;
+    if (sx < -250 || sx > W+250 || sy < -300 || sy > H+300) { c.el.style.display='none'; return; }
+    c.el.style.display = '';
+    c.el.style.zIndex = Math.round(depth*100);
+    c.el.style.transform = `translate3d(${sx.toFixed(1)}px,${sy.toFixed(1)}px,0) rotate(${roll.toFixed(4)}rad) scale(${s.toFixed(3)})`;
+    const dist = Math.hypot(sx-cx, sy-cy);
+    if (dist < 0.42*CARD_W*s && dist < bd) { bd = dist; best = i; }
+  });
+  aimed = state === 'playing' ? best : -1;
+  cards.forEach((c,i) => c.el.classList.toggle('aimed', i === aimed));
+}
+
+function drawRadar() {
+  const S = 168, R = 80, c = S/2;
+  rctx.clearRect(0,0,S,S);
+  rctx.strokeStyle = 'rgba(255,255,255,.35)'; rctx.lineWidth = 2;
+  rctx.beginPath(); rctx.arc(c,c,R,0,7); rctx.stroke();
+  rctx.fillStyle = 'rgba(255,255,255,.18)';
+  rctx.beginPath(); rctx.moveTo(c,c); rctx.arc(c,c,R,-Math.PI/2-27*DEG,-Math.PI/2+27*DEG); rctx.closePath(); rctx.fill();
+  const cy = camYaw();
+  cards.forEach((card,i) => {
+    const a = card.yaw - cy;
+    rctx.fillStyle = i === aimed ? '#fff' : card.team.c1;
+    rctx.beginPath(); rctx.arc(c + Math.sin(a)*(R-12), c - Math.cos(a)*(R-12), 7, 0, 7); rctx.fill();
+  });
+}
+
+// ---------- ввод ----------
+let down = null;
+addEventListener('pointerdown', e => { down = {x:e.clientX, y:e.clientY, moved:0, lx:e.clientX, ly:e.clientY}; });
+addEventListener('pointermove', e => {
+  if (!down) return;
+  down.moved += Math.abs(e.clientX-down.lx) + Math.abs(e.clientY-down.ly);
+  if (!sensor.ok && state !== 'menu') {
+    man.yaw -= (e.clientX-down.lx)*0.25*DEG;
+    man.pitch = Math.max(-80*DEG, Math.min(80*DEG, man.pitch + (e.clientY-down.ly)*0.25*DEG));
+  }
+  down.lx = e.clientX; down.ly = e.clientY;
+});
+addEventListener('pointerup', e => {
+  if (!down) return;
+  const wasTap = down.moved < 12; down = null;
+  if (!wasTap || state !== 'playing') return;
+  const el = e.target.closest && e.target.closest('.card');
+  const idx = el ? cards.findIndex(c => c.el === el) : aimed;
+  if (idx >= 0) pick(idx);
+});
+
+$('#startAR').addEventListener('click', async () => {
+  const s = requestSensors(), c = startCamera(); // оба запроса — прямо в обработчике клика (нужно для iOS)
+  const [sOk] = await Promise.all([s, c]);
+  if (!sOk) toast('Датчики движения выключены — осматривайся пальцем');
+  startGame();
+});
+$('#startNoCam').addEventListener('click', async () => { await requestSensors(); startGame(); });
+$('#again').addEventListener('click', startGame);
+})();
+</script>
+</body>
+</html>
